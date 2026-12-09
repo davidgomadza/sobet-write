@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SOBETPAD · advanced · write pad background</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      font-family: 'Segoe UI', 'Courier New', monospace;
+    }
+    body {
+      background: #0c0f14;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .sob-container {
+      background: #12171f;
+      border-radius: 36px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.8), 0 0 0 2px #3a4b5c inset, 0 0 0 4px #1e2732 inset;
+    }
+
+    .main-panel {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 28px;
+      align-items: flex-start;
+    }
+
+    /* SOBET writing area + overlay preview */
+    .sob-stack-area {
+      position: relative;
+      width: 460px;
+      height: 460px;
+      background: #1b232e;
+      border-radius: 18px;
+      box-shadow: 0 0 0 2px #3e5568, 0 0 0 6px #10161e, 0 12px 28px black;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .sob-canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: inset 0 0 40px rgba(0,0,0,0.7);
+      /* Write pad background - paper-like texture with lines */
+      background-color: #e8e4d5;
+      background-image: 
+        /* Subtle paper grain */
+        radial-gradient(circle at 20% 30%, rgba(200, 190, 170, 0.15) 0%, transparent 50%),
+        radial-gradient(circle at 80% 70%, rgba(180, 170, 150, 0.15) 0%, transparent 50%),
+        /* Ruled lines */
+        repeating-linear-gradient(
+          transparent,
+          transparent 23px,
+          rgba(120, 140, 120, 0.35) 23px,
+          rgba(120, 140, 120, 0.35) 24px
+        ),
+        /* Margin line */
+        linear-gradient(90deg, transparent 0%, transparent 48px, rgba(180, 100, 100, 0.3) 48px, rgba(180, 100, 100, 0.3) 50px, transparent 50px);
+      background-size: 100% 100%, 100% 100%, 100% 24px, 100% 100%;
+      background-position: 0 0, 0 0, 0 0, 0 0;
+    }
+
+    /* Add a subtle paper texture overlay */
+    .sob-canvas-wrapper::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.06'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 1;
+      border-radius: 14px;
+    }
+
+    #sobCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: transparent;
+      cursor: crosshair;
+      touch-action: none;
+      z-index: 2;
+    }
+
+    #overlayPreview {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      background: transparent;
+      opacity: 0.92;
+      mix-blend-mode: multiply;
+      z-index: 5;
+    }
+
+    .badge-layer {
+      position: absolute;
+      bottom: 12px;
+      right: 16px;
+      background: #0b1016ee;
+      backdrop-filter: blur(4px);
+      padding: 8px 18px;
+      border-radius: 40px;
+      color: #b8d9c6;
+      font-weight: 600;
+      font-size: 0.9rem;
+      letter-spacing: 1px;
+      border: 1px solid #3a6b55;
+      box-shadow: 0 2px 12px black;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    /* right side controls */
+    .controls {
+      width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .sob-card {
+      background: #1a212b;
+      border-radius: 24px;
+      padding: 18px 20px;
+      box-shadow: 0 8px 0 #0a0e13, 0 12px 24px black;
+      border: 1px solid #3e5265;
+    }
+
+    .sob-title {
+      color: #b9d9e5;
+      font-size: 1.1rem;
+      font-weight: 500;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #2e404f;
+      padding-bottom: 8px;
+    }
+
+    .sob-title span {
+      background: #2f4f5e;
+      border-radius: 20px;
+      padding: 2px 12px;
+      font-size: 0.8rem;
+      color: #e1f0f5;
+    }
+
+    .layer-info {
+      display: flex;
+      justify-content: space-between;
+      color: #aac7d9;
+      font-size: 0.95rem;
+      padding: 6px 0;
+    }
+
+    .layer-info strong {
+      color: #deffb0;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+
+    .button-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 12px 0 8px;
+    }
+
+    .btn {
+      background: #2b3d4d;
+      border: none;
+      border-radius: 40px;
+      padding: 10px 6px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #d3e9f5;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 0 #0f151c, 0 6px 10px black;
+      cursor: pointer;
+      transition: all 0.08s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid #3f627a;
+    }
+
+    .btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0f151c, 0 6px 10px black;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #0f151c;
+      pointer-events: none;
+      filter: grayscale(0.7);
+    }
+
+    .btn-danger {
+      background: #4d2b2b;
+      border-color: #8f5a5a;
+      color: #ffd6d6;
+      box-shadow: 0 4px 0 #1f0f0f;
+    }
+
+    .btn-emerald {
+      background: #1e4d3a;
+      border-color: #3e8f6b;
+      color: #d0ffe0;
+      box-shadow: 0 4px 0 #0b1f16;
+    }
+
+    .btn-gold {
+      background: #4d4a1e;
+      border-color: #9b8f3e;
+      color: #fff6cf;
+      box-shadow: 0 4px 0 #1f1e0b;
+    }
+
+    .btn-purple {
+      background: #3d2b4d;
+      border-color: #7a5a8f;
+      color: #e6d6ff;
+      box-shadow: 0 4px 0 #1a0f1f;
+    }
+
+    .seal-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      padding-top: 12px;
+      border-top: 1px solid #2e404f;
+    }
+
+    .seal-badge {
+      background: #0f1a1a;
+      color: #88ddbb;
+      border-radius: 40px;
+      padding: 6px 16px;
+      font-size: 0.75rem;
+      font-family: monospace;
+      letter-spacing: 2px;
+      border: 1px solid #2a7a5a;
+      box-shadow: 0 0 8px #2a7a5a55;
+    }
+
+    .emergency-note {
+      font-size: 0.65rem;
+      color: #b38f6b;
+      text-align: center;
+      margin-top: 4px;
+      letter-spacing: 0.6px;
+    }
+
+    .command-list {
+      font-family: 'Courier New', monospace;
+      font-size: 0.72rem;
+      color: #8faec9;
+      background: #0b1117;
+      padding: 10px 12px;
+      border-radius: 16px;
+      border: 1px solid #2e4a5a;
+      margin-top: 8px;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .command-list span {
+      color: #ffe48f;
+    }
+
+    .compression-bar {
+      background: #0f1a1f;
+      height: 8px;
+      border-radius: 20px;
+      margin: 8px 0;
+      overflow: hidden;
+      border: 1px solid #2d4a58;
+    }
+
+    .compression-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #7fc9a0, #c9e97f);
+      transition: width 0.3s ease;
+    }
+
+    .footer-note {
+      text-align: center;
+      color: #3a5568;
+      font-size: 0.65rem;
+      letter-spacing: 1px;
+      margin-top: 10px;
+      padding: 8px;
+    }
+
+    /* Layer panel styles */
+    .layers-panel {
+      margin-top: 10px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f1922;
+      border-radius: 30px;
+      padding: 6px 12px 6px 16px;
+      margin-bottom: 6px;
+      border-left: 4px solid #3a6b55;
+      font-size: 0.8rem;
+      color: #c0d9e8;
+    }
+
+    .layer-item.protected {
+      border-left-color: #d4af37;
+      background: #1e1a0f;
+    }
+
+    .layer-item .layer-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .layer-tag {
+      background: #2a3f4f;
+      border-radius: 12px;
+      padding: 2px 10px;
+      font-size: 0.65rem;
+      color: #bfe2f0;
+      letter-spacing: 0.5px;
+    }
+
+    .layer-tag.protected-tag {
+      background: #4d3e1a;
+      color: #ffd966;
+    }
+
+    .layer-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .layer-actions button {
+      background: #243b4a;
+      border: none;
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #c8e0f0;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #0a1117;
+      transition: 0.06s;
+      border: 1px solid #3f627a;
+    }
+
+    .layer-actions button:active {
+      transform: translateY(2px);
+      box-shadow: none;
+    }
+
+    .layer-actions button:disabled {
+      opacity: 0.35;
+      pointer-events: none;
+      filter: grayscale(0.8);
+    }
+
+    .layer-actions .btn-seal-layer {
+      background: #1e4d3a;
+      border-color: #3e8f6b;
+      color: #d0ffe0;
+    }
+
+    .layer-actions .btn-seal-layer.sealed {
+      background: #4d2b1e;
+      border-color: #8f5a3e;
+      color: #ffd6b0;
+    }
+
+    .layer-actions .btn-rewrite-layer {
+      background: #4d2b2b;
+      border-color: #8f5a5a;
+      color: #ffd6d6;
+    }
+
+    .layer-actions .btn-rewrite-layer:disabled {
+      opacity: 0.3;
+      filter: grayscale(1);
+    }
+
+    .image-mix-btn {
+      background: #3d2b4d;
+      border-color: #7a5a8f;
+      color: #e6d6ff;
+    }
+
+    .status-badge {
+      font-size: 0.7rem;
+      color: #aac7d9;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #5f8f7a;
+      display: inline-block;
+    }
+
+    .dot.red {
+      background: #b85a5a;
+    }
+
+    .dot.gold {
+      background: #d4af37;
+    }
+
+    /* Pad mode indicator */
+    .pad-indicator {
+      position: absolute;
+      top: 10px;
+      left: 16px;
+      background: #0b1016dd;
+      backdrop-filter: blur(4px);
+      padding: 4px 14px;
+      border-radius: 20px;
+      color: #c0d9c0;
+      font-size: 0.65rem;
+      letter-spacing: 1px;
+      border: 1px solid #3a6b55;
+      z-index: 20;
+      pointer-events: none;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+<div class="sob-container">
+  <div class="main-panel">
+
+    <!-- LEFT: SOBET drawing + overlays -->
+    <div class="sob-stack-area">
+      <div class="sob-canvas-wrapper">
+        <canvas id="sobCanvas" width="460" height="460"></canvas>
+        <canvas id="overlayPreview" width="460" height="460"></canvas>
+        <div class="pad-indicator">📝 WRITE PAD</div>
+      </div>
+      <div class="badge-layer" id="layerBadge">LAYER 1 / 9</div>
+    </div>
+
+    <!-- RIGHT: Controls & status -->
+    <div class="controls">
+      <!-- Layer & commands card -->
+      <div class="sob-card">
+        <div class="sob-title">
+          ⚡ SOBETPAD <span>v2.1 pad</span>
+        </div>
+        <div class="layer-info">
+          <span>Active layer:</span>
+          <strong id="activeLayerDisplay">1</strong>
+        </div>
+        <div class="layer-info">
+          <span>Layers saved:</span>
+          <strong id="savedLayersCount">0</strong>
+        </div>
+        <div class="layer-info">
+          <span>Storage seal:</span>
+          <strong id="sealStatus">UNSEALED</strong>
+        </div>
+        <div class="button-grid">
+          <button class="btn" id="convertSaveBtn" title="Convert current layer to image & save as layer">📸 CONVERT & SAVE</button>
+          <button class="btn btn-emerald" id="addNewLayerBtn" title="Add new blank SOBET overlay">➕ ADD LAYER</button>
+          <button class="btn" id="previewToggleBtn" title="Toggle overlay preview">👁️ PREVIEW</button>
+          <button class="btn" id="clearCanvasBtn" title="Clear current canvas">🧹 CLEAR</button>
+          <button class="btn btn-purple image-mix-btn" id="mixImageBtn" title="Mix an external image into current layer">🖼️ MIX IMAGE</button>
+          <button class="btn" id="compressBtn" title="Compress SOBET for storage">🗜️ COMPRESS</button>
+          <button class="btn" id="expandBtn" title="Expand SOBET capacity">📤 EXPAND</button>
+          <button class="btn btn-gold" id="finalizeSobetBtn" title="Finalize all layers & download">🏁 FINALIZE</button>
+        </div>
+        <div class="seal-row">
+          <button class="btn btn-danger" id="emergencyRewriteBtn" disabled>⚠️ REWRITE</button>
+          <button class="btn btn-emerald" id="toggleSealBtn">🔒 SEAL</button>
+        </div>
+        <div class="compression-bar">
+          <div class="compression-fill" id="compressionFill"></div>
+        </div>
+        <div class="emergency-note">emergency rewrite requires SOB command & seal</div>
+        <div class="command-list">
+          <span>start.expand.sob.now</span> · <span>start.sob.read.aloud</span><br>
+          <span>start.eladestorsde.now</span> · <span>start.sob.compress</span><br>
+          <span>start.emergency.rewrite</span> · <span>seal layer 3</span>
+        </div>
+      </div>
+
+      <!-- SOB command simulator & final save -->
+      <div class="sob-card">
+        <div class="sob-title" style="margin-bottom: 6px;">🧠 BRAIN COMMAND</div>
+        <input type="text" id="commandInput" placeholder="e.g. start.expand.sob.now" style="width:100%; padding:12px; border-radius:40px; border:1px solid #3f627a; background:#0b1117; color:#d0f0e0; font-family:monospace; font-size:0.9rem; margin-bottom:10px; outline:none;">
+        <div style="display: flex; gap:8px;">
+          <button class="btn" id="runCommandBtn" style="flex:2;">EXECUTE</button>
+          <button class="btn btn-emerald" id="finalizeSobetBtn2" style="flex:2;">🏁 FINALIZE</button>
+        </div>
+        <div style="margin-top:12px; font-size:0.7rem; color:#7d9bb0; text-align:center;" id="statusMsg">ready · SOBET active</div>
+      </div>
+
+      <!-- Layer management panel -->
+      <div class="sob-card">
+        <div class="sob-title" style="margin-bottom: 6px;">📚 LAYERS <span id="layerCountBadge">0/9</span></div>
+        <div class="layers-panel" id="layersPanel">
+          <div style="color:#5f7f8f; font-size:0.8rem; text-align:center; padding:12px;">No saved layers yet</div>
+        </div>
+        <div style="font-size:0.65rem; color:#6d8a9a; margin-top:6px; display:flex; gap:12px; justify-content:center;">
+          <span><span class="dot gold"></span> protected (1&2)</span>
+          <span><span class="dot"></span> normal</span>
+          <span><span class="dot red"></span> sealed</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="footer-note">SOBETERTGHERETEGHI · electromagnetic sheet · 1 billion years · David Gomadza</div>
+</div>
+<script>
+  (function() {
+    // ---------- CANVAS SETUP ----------
+    const canvas = document.getElementById('sobCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlayCanvas = document.getElementById('overlayPreview');
+    const overlayCtx = overlayCanvas.getContext('2d');
+
+    const W = 460, H = 460;
+
+    // Drawing state
+    let drawing = false;
+    let lastX = 0, lastY = 0;
+    let currentLayer = 1;
+    let savedLayers = [];
+    let sealActive = false;
+    let sealed = false;
+    let compressionLevel = 0;
+    let emergencyRewriteUnlocked = false;
+
+    // DOM elements
+    const layerBadge = document.getElementById('layerBadge');
+    const activeLayerDisplay = document.getElementById('activeLayerDisplay');
+    const savedLayersCount = document.getElementById('savedLayersCount');
+    const sealStatus = document.getElementById('sealStatus');
+    const compressionFill = document.getElementById('compressionFill');
+    const statusMsg = document.getElementById('statusMsg');
+    const emergencyBtn = document.getElementById('emergencyRewriteBtn');
+    const commandInput = document.getElementById('commandInput');
+    const layersPanel = document.getElementById('layersPanel');
+    const layerCountBadge = document.getElementById('layerCountBadge');
+
+    const PROTECTED_LAYER_INDICES = [0, 1]; // layers 1 & 2 (0-based)
+
+    // ---------- HELPER: check if a layer is protected ----------
+    function isLayerProtected(layerIndex) {
+      return layerIndex === 0 || layerIndex === 1;
+    }
+
+    // ---------- INIT CANVAS (transparent, showing pad background) ----------
+    function resetCanvasToBlank() {
+      // Clear to fully transparent so the write-pad background shows through
+      ctx.clearRect(0, 0, W, H);
+      // No fill — the .sob-canvas-wrapper background provides the pad look
+    }
+
+    function clearOverlay() {
+      overlayCtx.clearRect(0, 0, W, H);
+    }
+
+    // ---------- UPDATE UI ----------
+    function updateUI() {
+      activeLayerDisplay.textContent = currentLayer;
+      savedLayersCount.textContent = savedLayers.length;
+      layerBadge.textContent = `LAYER ${currentLayer} / 9`;
+      sealStatus.textContent = sealed ? 'SEALED' : 'UNSEALED';
+      compressionFill.style.width = compressionLevel + '%';
+      emergencyBtn.disabled = !emergencyRewriteUnlocked || !sealed;
+      layerCountBadge.textContent = `${savedLayers.length}/9`;
+      renderLayerPanel();
+    }
+
+    // ---------- RENDER LAYER PANEL ----------
+    function renderLayerPanel() {
+      if (savedLayers.length === 0) {
+        layersPanel.innerHTML = '<div style="color:#5f7f8f; font-size:0.8rem; text-align:center; padding:12px;">No saved layers yet</div>';
+        return;
+      }
+      let html = '';
+      savedLayers.forEach((layer, idx) => {
+        const layerNum = idx + 1;
+        const isProtected = layer.protected || isLayerProtected(idx);
+        const isSealed = layer.sealed;
+        const borderColor = isProtected ? '#d4af37' : (isSealed ? '#b85a5a' : '#3a6b55');
+        const bgClass = isProtected ? 'protected' : '';
+        html += `<div class="layer-item ${bgClass}" style="border-left-color:${borderColor}">
+          <div class="layer-label">
+            <span style="font-weight:600; color:#d0e8f5;">L${layerNum}</span>
+            ${isProtected ? '<span class="layer-tag protected-tag">PROTECTED</span>' : ''}
+            ${isSealed ? '<span class="layer-tag" style="background:#4d2b2b;color:#ffb0b0;">SEALED</span>' : ''}
+            ${!isProtected && !isSealed ? '<span class="layer-tag">OPEN</span>' : ''}
+          </div>
+          <div class="layer-actions">
+            <button class="btn-seal-layer ${isSealed ? 'sealed' : ''}" data-layer="${idx}" title="${isSealed ? 'Unseal layer' : 'Seal layer'}">${isSealed ? '🔓' : '🔒'}</button>
+            <button class="btn-rewrite-layer" data-layer="${idx}" ${isProtected ? 'disabled' : ''} title="${isProtected ? 'Protected layer — cannot rewrite' : 'Rewrite this layer'}">✏️</button>
+          </div>
+        </div>`;
+      });
+      layersPanel.innerHTML = html;
+
+      layersPanel.querySelectorAll('.btn-seal-layer').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const idx = parseInt(e.currentTarget.dataset.layer);
+          toggleLayerSeal(idx);
+        });
+      });
+      layersPanel.querySelectorAll('.btn-rewrite-layer').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const idx = parseInt(e.currentTarget.dataset.layer);
+          rewriteLayer(idx);
+        });
+      });
+    }
+
+    // ---------- TOGGLE LAYER SEAL ----------
+    function toggleLayerSeal(layerIdx) {
+      if (layerIdx < 0 || layerIdx >= savedLayers.length) return;
+      const layer = savedLayers[layerIdx];
+      if (layer.protected || isLayerProtected(layerIdx)) {
+        statusMsg.textContent = `🔒 Layer ${layerIdx+1} is permanently protected — cannot change seal.`;
+        return;
+      }
+      layer.sealed = !layer.sealed;
+      renderOverlayPreview();
+      updateUI();
+      statusMsg.textContent = `Layer ${layerIdx+1} ${layer.sealed ? 'sealed' : 'unsealed'}.`;
+    }
+
+    // ---------- REWRITE LAYER ----------
+    function rewriteLayer(layerIdx) {
+      if (layerIdx < 0 || layerIdx >= savedLayers.length) return;
+      const layer = savedLayers[layerIdx];
+      if (layer.protected || isLayerProtected(layerIdx)) {
+        statusMsg.textContent = `⛔ Layer ${layerIdx+1} is PROTECTED — cannot rewrite.`;
+        return;
+      }
+      if (layer.sealed) {
+        statusMsg.textContent = `⛔ Layer ${layerIdx+1} is SEALED — unseal first.`;
+        return;
+      }
+      savedLayers.splice(layerIdx, 1);
+      if (currentLayer > savedLayers.length + 1) {
+        currentLayer = savedLayers.length + 1;
+      }
+      renderOverlayPreview();
+      updateUI();
+      statusMsg.textContent = `✏️ Layer ${layerIdx+1} rewritten (removed). Add new content.`;
+    }
+
+    // ---------- DRAWING ----------
+    function startDraw(e) {
+      if (sealed) {
+        statusMsg.textContent = '❌ SEALED — cannot write. Unseal first.';
+        return;
+      }
+      drawing = true;
+      const pos = getPos(e);
+      lastX = pos.x;
+      lastY = pos.y;
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 1.8, 0, 2 * Math.PI);
+      ctx.fillStyle = '#1e2b1a';
+      ctx.fill();
+    }
+
+    function draw(e) {
+      if (!drawing || sealed) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.strokeStyle = '#1c2b24';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      lastX = pos.x;
+      lastY = pos.y;
+    }
+
+    function endDraw(e) {
+      if (drawing) {
+        drawing = false;
+        e?.preventDefault();
+      }
+    }
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      let clientX, clientY;
+      if (e.touches) {
+        clientX = e.touches[0].clientX;
+        clientY = e.touches[0].clientY;
+        e.preventDefault();
+      } else {
+        clientX = e.clientX;
+        clientY = e.clientY;
+      }
+      let x = (clientX - rect.left) * scaleX;
+      let y = (clientY - rect.top) * scaleY;
+      x = Math.min(Math.max(x, 0), W);
+      y = Math.min(Math.max(y, 0), H);
+      return { x, y };
+    }
+
+    canvas.addEventListener('mousedown', startDraw);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', endDraw);
+    canvas.addEventListener('mouseleave', endDraw);
+    canvas.addEventListener('touchstart', startDraw, { passive: false });
+    canvas.addEventListener('touchmove', draw, { passive: false });
+    canvas.addEventListener('touchend', endDraw);
+    canvas.addEventListener('touchcancel', endDraw);
+
+    // ---------- OVERLAY PREVIEW ----------
+    function renderOverlayPreview() {
+      clearOverlay();
+      overlayCtx.globalAlpha = 0.75;
+      savedLayers.forEach((layer) => {
+        const img = new Image();
+        img.onload = () => {
+          overlayCtx.drawImage(img, 0, 0, W, H);
+        };
+        img.src = layer.dataURL;
+      });
+      overlayCtx.globalAlpha = 1.0;
+    }
+
+    // ---------- CONVERT CURRENT LAYER TO IMAGE ----------
+    // When saving, we want to include the write-pad background so the saved
+    // layer is a complete image (pad + strokes). We composite the pad
+    // background onto an offscreen canvas together with the drawing.
+    function convertAndSaveLayer() {
+      if (sealed) {
+        statusMsg.textContent = '❌ Cannot save: SEALED. Unseal first.';
+        return;
+      }
+      if (savedLayers.length >= 9) {
+        statusMsg.textContent = '⚠️ Maximum 9 layers reached. Finalize first.';
+        return;
+      }
+
+      // Create an offscreen canvas the same size
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = W;
+      offCanvas.height = H;
+      const offCtx = offCanvas.getContext('2d');
+
+      // 1. Draw the write-pad background programmatically
+      //    (replicating the CSS look: paper colour, ruled lines, margin line)
+      offCtx.fillStyle = '#e8e4d5';
+      offCtx.fillRect(0, 0, W, H);
+
+      // Ruled lines (every 24px)
+      offCtx.strokeStyle = 'rgba(120, 140, 120, 0.35)';
+      offCtx.lineWidth = 1;
+      for (let y = 24; y < H; y += 24) {
+        offCtx.beginPath();
+        offCtx.moveTo(0, y);
+        offCtx.lineTo(W, y);
+        offCtx.stroke();
+      }
+
+      // Margin line at x = 48px
+      offCtx.strokeStyle = 'rgba(180, 100, 100, 0.3)';
+      offCtx.lineWidth = 2;
+      offCtx.beginPath();
+      offCtx.moveTo(49, 0);
+      offCtx.lineTo(49, H);
+      offCtx.stroke();
+
+      // Subtle noise texture via small random dots (optional, lightweight)
+      // Using a few semi-transparent dots for grain
+      offCtx.fillStyle = 'rgba(160, 150, 130, 0.06)';
+      for (let i = 0; i < 600; i++) {
+        const rx = Math.random() * W;
+        const ry = Math.random() * H;
+        offCtx.fillRect(rx, ry, 1, 1);
+      }
+
+      // 2. Draw the user's strokes from the main canvas onto the offscreen
+      offCtx.drawImage(canvas, 0, 0);
+
+      // 3. Convert to dataURL
+      const dataURL = offCanvas.toDataURL('image/png');
+
+      const newLayerIndex = savedLayers.length;
+      const isProtected = isLayerProtected(newLayerIndex);
+      savedLayers.push({
+        dataURL: dataURL,
+        sealed: isProtected ? true : false,
+        protected: isProtected,
+        id: Date.now() + Math.random()
+      });
+
+      updateUI();
+      renderOverlayPreview();
+      statusMsg.textContent = `✅ Layer ${currentLayer} saved (with pad background). ${isProtected ? '🔒 PROTECTED (never erase)' : ''}`;
+    }
+
+    // ---------- ADD NEW LAYER ----------
+    function addNewLayer() {
+      if (sealed) {
+        statusMsg.textContent = '❌ Cannot add layer: SEALED.';
+        return;
+      }
+      if (savedLayers.length >= 9) {
+        statusMsg.textContent = '⛔ Max 9 layers. Finalize SOBET.';
+        return;
+      }
+      if (currentLayer >= 9) {
+        statusMsg.textContent = '⛔ Already at layer 9.';
+        return;
+      }
+      currentLayer++;
+      resetCanvasToBlank();
+      renderOverlayPreview();
+      updateUI();
+      statusMsg.textContent = `✨ Layer ${currentLayer} ready.`;
+    }
+
+    // ---------- CLEAR CANVAS ----------
+    function clearCanvas() {
+      if (sealed) {
+        statusMsg.textContent = '❌ Sealed, cannot clear.';
+        return;
+      }
+      resetCanvasToBlank();
+      statusMsg.textContent = '🧽 Canvas cleared.';
+    }
+
+    // ---------- SEAL TOGGLE (global) ----------
+    function toggleSeal() {
+      if (sealActive) {
+        sealed = false;
+        sealActive = false;
+        statusMsg.textContent = '🔓 Unsealed. Editing allowed.';
+      } else {
+        sealed = true;
+        sealActive = true;
+        emergencyRewriteUnlocked = false;
+        statusMsg.textContent = '🔒 SEALED. Cannot write or add layers.';
+      }
+      updateUI();
+    }
+
+    // ---------- COMPRESSION ----------
+    function compressSobet() {
+      if (sealed) {
+        statusMsg.textContent = '❌ Cannot compress while sealed.';
+        return;
+      }
+      compressionLevel = Math.min(100, compressionLevel + 20);
+      compressionFill.style.width = compressionLevel + '%';
+      statusMsg.textContent = `🗜️ Compression: ${compressionLevel}% (capacity expanded)`;
+    }
+
+    function expandSobet() {
+      if (sealed) {
+        statusMsg.textContent = '❌ Cannot expand while sealed.';
+        return;
+      }
+      compressionLevel = Math.max(0, compressionLevel - 20);
+      compressionFill.style.width = compressionLevel + '%';
+      statusMsg.textContent = `📤 Expansion: ${compressionLevel}% (more room)`;
+    }
+
+    // ---------- MIX IMAGE INTO CURRENT LAYER ----------
+    function mixImage() {
+      if (sealed) {
+        statusMsg.textContent = '❌ Cannot mix image while sealed.';
+        return;
+      }
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            ctx.globalAlpha = 0.6;
+            const scale = Math.min(W / img.width, H / img.height);
+            const dw = img.width * scale;
+            const dh = img.height * scale;
+            const dx = (W - dw) / 2;
+            const dy = (H - dh) / 2;
+            ctx.drawImage(img, dx, dy, dw, dh);
+            ctx.globalAlpha = 1.0;
+            statusMsg.textContent = `🖼️ Image mixed into layer ${currentLayer} (60% opacity).`;
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    }
+
+    // ---------- EMERGENCY REWRITE ----------
+    function unlockEmergencyRewrite() {
+      emergencyRewriteUnlocked = true;
+      emergencyBtn.disabled = !sealed;
+      statusMsg.textContent = '⚠️ EMERGENCY REWRITE UNLOCKED (disabled unless sealed). Use with caution.';
+    }
+
+    function emergencyRewrite() {
+      if (!emergencyRewriteUnlocked) {
+        statusMsg.textContent = '❌ Emergency rewrite locked. Command: start.emergency.rewrite';
+        return;
+      }
+      if (!sealed) {
+        statusMsg.textContent = '❌ Must be sealed to use emergency rewrite.';
+        return;
+      }
+      if (savedLayers.length === 0) {
+        statusMsg.textContent = '⚠️ No saved layers to rewrite.';
+        return;
+      }
+      let targetIdx = -1;
+      for (let i = savedLayers.length - 1; i >= 0; i--) {
+        if (!savedLayers[i].protected && !isLayerProtected(i)) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx === -1) {
+        statusMsg.textContent = '⛔ No rewritable layers available (all protected or sealed).';
+        return;
+      }
+      savedLayers.splice(targetIdx, 1);
+      if (currentLayer > savedLayers.length + 1) {
+        currentLayer = savedLayers.length + 1;
+      }
+      renderOverlayPreview();
+      updateUI();
+      statusMsg.textContent = `⚠️ Emergency rewrite: layer ${targetIdx+1} removed.`;
+      emergencyRewriteUnlocked = false;
+      updateUI();
+    }
+
+    // ---------- FINALIZE ----------
+    function finalizeSobet() {
+      if (savedLayers.length === 0) {
+        statusMsg.textContent = '⚠️ No layers saved. Write and convert first.';
+        return;
+      }
+      const compCanvas = document.createElement('canvas');
+      compCanvas.width = W;
+      compCanvas.height = H;
+      const compCtx = compCanvas.getContext('2d');
+
+      // Pad background again (so composite has pad too)
+      compCtx.fillStyle = '#e8e4d5';
+      compCtx.fillRect(0, 0, W, H);
+      compCtx.strokeStyle = 'rgba(120, 140, 120, 0.35)';
+      compCtx.lineWidth = 1;
+      for (let y = 24; y < H; y += 24) {
+        compCtx.beginPath();
+        compCtx.moveTo(0, y);
+        compCtx.lineTo(W, y);
+        compCtx.stroke();
+      }
+      compCtx.strokeStyle = 'rgba(180, 100, 100, 0.3)';
+      compCtx.lineWidth = 2;
+      compCtx.beginPath();
+      compCtx.moveTo(49, 0);
+      compCtx.lineTo(49, H);
+      compCtx.stroke();
+
+      let loadedCount = 0;
+      if (savedLayers.length === 0) {
+        compCtx.drawImage(canvas, 0, 0);
+      } else {
+        savedLayers.forEach((layer) => {
+          const img = new Image();
+          img.onload = () => {
+            compCtx.globalAlpha = 0.75;
+            compCtx.drawImage(img, 0, 0, W, H);
+            compCtx.globalAlpha = 1.0;
+            loadedCount++;
+            if (loadedCount === savedLayers.length) {
+              if (currentLayer > savedLayers.length) {
+                compCtx.globalAlpha = 0.65;
+                compCtx.drawImage(canvas, 0, 0);
+                compCtx.globalAlpha = 1.0;
+              }
+              compCtx.strokeStyle = '#6d8f7a';
+              compCtx.lineWidth = 6;
+              compCtx.strokeRect(3, 3, W-6, H-6);
+              compCtx.font = 'bold 11px monospace';
+              compCtx.fillStyle = '#2b4d3b';
+              compCtx.fillText('SOBET · 1 BILLION YEARS', 12, H-16);
+              compCtx.fillStyle = '#4d2b1a';
+              compCtx.fillText('PROTECTED L1–L2', W-150, H-16);
+
+              const finalURL = compCanvas.toDataURL('image/png');
+              const a = document.createElement('a');
+              a.href = finalURL;
+              a.download = `SOBET_${Date.now()}.png`;
+              a.click();
+              statusMsg.textContent = `🏁 SOBET finalized & saved (${savedLayers.length} layers + current).`;
+            }
+          };
+          img.src = layer.dataURL;
+        });
+      }
+    }
+
+    // ---------- COMMAND HANDLER ----------
+    function executeCommand() {
+      const cmd = commandInput.value.trim().toLowerCase();
+      if (!cmd) return;
+
+      if (cmd.includes('start.expand.sob.now') || cmd === 'start.expand.sob.now') {
+        expandSobet();
+      } else if (cmd.includes('start.sob.read.aloud.now') || cmd.includes('read.aloud')) {
+        statusMsg.textContent = '🔊 SOB: reading aloud... (simulated)';
+      } else if (cmd.includes('start.eladestorsde.now')) {
+        if (!sealed) {
+          resetCanvasToBlank();
+          statusMsg.textContent = '♻️ eladestorsde: canvas refreshed, overlays preserved.';
+        } else {
+          statusMsg.textContent = '🔒 sealed, cannot eladestorsde.';
+        }
+      } else if (cmd.includes('start.sob.compress')) {
+        compressSobet();
+      } else if (cmd.includes('start.emergency.rewrite') || cmd.includes('emergency')) {
+        unlockEmergencyRewrite();
+      } else if (cmd.includes('seal')) {
+        if (!sealed) toggleSeal(); else statusMsg.textContent = 'already sealed.';
+      } else if (cmd.includes('unseal')) {
+        if (sealed) toggleSeal(); else statusMsg.textContent = 'not sealed.';
+      } else if (cmd.includes('seal layer')) {
+        const match = cmd.match(/seal layer (\d+)/);
+        if (match) {
+          const layerNum = parseInt(match[1]);
+          if (layerNum >= 1 && layerNum <= savedLayers.length) {
+            toggleLayerSeal(layerNum - 1);
+          } else {
+            statusMsg.textContent = `❌ Layer ${layerNum} not found.`;
+          }
+        } else {
+          statusMsg.textContent = '❓ Use: seal layer 3';
+        }
+      } else {
+        statusMsg.textContent = `❓ Unknown command: "${cmd}"`;
+      }
+      commandInput.value = '';
+    }
+
+    // ---------- ATTACH BUTTON EVENTS ----------
+    document.getElementById('convertSaveBtn').addEventListener('click', convertAndSaveLayer);
+    document.getElementById('addNewLayerBtn').addEventListener('click', addNewLayer);
+    document.getElementById('clearCanvasBtn').addEventListener('click', clearCanvas);
+    document.getElementById('previewToggleBtn').addEventListener('click', () => {
+      renderOverlayPreview();
+      statusMsg.textContent = '👁️ Overlay preview updated.';
+    });
+    document.getElementById('compressBtn').addEventListener('click', compressSobet);
+    document.getElementById('expandBtn').addEventListener('click', expandSobet);
+    document.getElementById('toggleSealBtn').addEventListener('click', toggleSeal);
+    document.getElementById('finalizeSobetBtn').addEventListener('click', finalizeSobet);
+    document.getElementById('finalizeSobetBtn2').addEventListener('click', finalizeSobet);
+    document.getElementById('runCommandBtn').addEventListener('click', executeCommand);
+    document.getElementById('mixImageBtn').addEventListener('click', mixImage);
+    emergencyBtn.addEventListener('click', emergencyRewrite);
+
+    commandInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        executeCommand();
+      }
+    });
+
+    // ---------- INITIAL RENDER ----------
+    resetCanvasToBlank();
+    updateUI();
+    renderOverlayPreview();
+    statusMsg.textContent = 'SOBET v2.1 pad · Write-pad background active · L1 & L2 protected.';
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  })();
+</script>
+</body>
+</html>
